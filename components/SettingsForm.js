@@ -5,11 +5,12 @@ import { useRouter } from "next/navigation";
 import { saveBrandingAction, saveSettingsAction } from "../app/actions";
 import { flashSaved } from "./SavedToast";
 import AccessPanel from "./AccessPanel";
+import BackupPanel from "./BackupPanel";
 import CompanyFiles from "./CompanyFiles";
 import FilePick from "./FilePick";
 import { useI18n } from "./I18nProvider";
 
-export default function SettingsForm({ settings, files, staff }) {
+export default function SettingsForm({ settings, files, staff, isAdmin = false }) {
   const { t } = useI18n();
   const router = useRouter();
   const [tab, setTab] = useState("company");
@@ -51,6 +52,7 @@ export default function SettingsForm({ settings, files, staff }) {
     ["logo", t.tabLogo],
     ["files", t.tabFiles],
     ["access", t.tabAccess],
+    ...(isAdmin ? [["backup", t.tabBackup]] : []),
   ];
 
   return (
@@ -143,6 +145,8 @@ export default function SettingsForm({ settings, files, staff }) {
       ) : null}
 
       {tab === "access" ? <AccessPanel staff={staff} /> : null}
+
+      {tab === "backup" && isAdmin ? <BackupPanel /> : null}
     </div>
   );
 }

@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { ImagePlus, Pencil, Search, Trash2, Wallet } from "lucide-react";
+import { ArrowRightLeft, ImagePlus, Pencil, Search, Trash2, Wallet } from "lucide-react";
+import MoveExpenseDialog, { moveExpenseText } from "./MoveExpenseDialog";
 import { deleteExpenseAction, saveExpenseAction } from "../app/actions";
 import DateField from "./DateField";
 import FilePick from "./FilePick";
@@ -34,8 +35,12 @@ function isPdf(file, path) {
 }
 
 export default function ExpensesDesk({ vehicles, general }) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
+  const moveText = moveExpenseText(lang);
   const router = useRouter();
+  const [moving, setMoving] = useState(null);
+  const [moveNotice, setMoveNotice] = useState("");
+  const [refreshingMove, startMoveTransition] = useTransition();
   const [mode, setMode] = useState("all");
   const [query, setQuery] = useState("");
   const [allQuery, setAllQuery] = useState("");
@@ -55,6 +60,12 @@ export default function ExpensesDesk({ vehicles, general }) {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [photo]);
+
+  useEffect(() => {
+    if (!moveNotice) return undefined;
+    const timer = setTimeout(() => setMoveNotice(""), 4500);
+    return () => clearTimeout(timer);
+  }, [moveNotice]);
 
   const labels = {
     fuel: t.catFuel,
@@ -154,7 +165,12 @@ export default function ExpensesDesk({ vehicles, general }) {
     const result = await saveExpenseAction(body);
     setSaving(false);
     if (result?.error) {
-      setError(t.requiredExpense);
+      setError(result.error === "moved" ? moveText.stale : t.requiredExpense);
+      if (result.error === "moved") {
+        setForm(blankForm(mode === "general" ? "rent" : "fuel"));
+        setGeneralId("");
+        router.refresh();
+      }
       return;
     }
     setForm(blankForm(mode === "general" ? form.category : "fuel"));
@@ -192,6 +208,22 @@ export default function ExpensesDesk({ vehicles, general }) {
     await deleteExpenseAction(kind, id);
     if (id === generalId) setGeneralId("");
     router.refresh();
+  }
+
+  function openMove(row) {
+    const kind = row.kind || (mode === "general" ? "general" : "vehicle");
+    setMoving({ ...row, kind, vehicleId: kind === "vehicle" ? row.vehicleId || currentVehicle?.id || "" : "" });
+  }
+
+  function moved(message) {
+    if (moving && form.id === moving.id) {
+      setForm(blankForm(mode === "general" ? "rent" : "fuel"));
+      setGeneralId("");
+      if (fileRef.current) fileRef.current.value = "";
+    }
+    setMoving(null);
+    setMoveNotice(message);
+    startMoveTransition(() => router.refresh());
   }
 
   const generalTotal = general.reduce((sum, row) => sum + row.amount, 0);
@@ -311,8 +343,9 @@ export default function ExpensesDesk({ vehicles, general }) {
                     </div>
                     <strong className="money">{aed(row.amount)}</strong>
                     <div className="expense-actions">
-                      <button type="button" aria-label={t.edit} title={t.edit} onClick={() => edit(row)}><Pencil size={16} /></button>
-                      <button className="danger" type="button" aria-label={t.delete} title={t.delete} onClick={() => remove(row.kind || (mode === "general" ? "general" : "vehicle"), row.id)}><Trash2 size={16} /></button>
+                      <button type="button" aria-label={t.edit} title={t.edit} disabled={refreshingMove} onClick={() => edit(row)}><Pencil size={16} /></button>
+                      <button className="move-expense" type="button" aria-label={moveText.title} title={moveText.title} disabled={saving || refreshingMove} onClick={() => openMove(row)}><ArrowRightLeft size={16} /></button>
+                      <button className="danger" type="button" disabled={refreshingMove} aria-label={t.delete} title={t.delete} onClick={() => remove(row.kind || (mode === "general" ? "general" : "vehicle"), row.id)}><Trash2 size={16} /></button>
                     </div>
                   </article>
                 ))}
@@ -321,6 +354,15 @@ export default function ExpensesDesk({ vehicles, general }) {
           )}
         </section>
       </div>
+      {moving ? (
+        <MoveExpenseDialog
+          expense={moving}
+          vehicles={vehicles}
+          onClose={() => setMoving(null)}
+          onMoved={moved}
+        />
+      ) : null}
+      {moveNotice ? <div className="saved-toast" role="status"><ArrowRightLeft size={18} /><span>{moveNotice}</span></div> : null}
       {photo ? (
         <div className="shot-view" role="dialog" aria-modal="true" aria-label={photo.title} onClick={() => setPhoto(null)}>
           <button className="shot-close" type="button" aria-label={t.cancel} onClick={() => setPhoto(null)}>×</button>

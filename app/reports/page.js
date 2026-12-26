@@ -1,20 +1,21 @@
 import ReportsView from "../../components/ReportsView";
-import { getSettings, listCustomers, listInvoices, listPayslips, listPurchaseOrders, listVendors } from "../../lib/accounts";
+import { additionalReportData, getSettings, listCustomers, listInvoices, listPayslips, listPurchaseOrders, listVendors } from "../../lib/accounts";
 
 export const dynamic = "force-dynamic";
 
 export default async function ReportsPage() {
-  const [invoices, customers, vendors, purchaseOrders, payslips, settings] = await Promise.all([
+  const [invoices, customers, vendors, purchaseOrders, payslips, settings, additional] = await Promise.all([
     listInvoices(),
     listCustomers(),
     listVendors(),
     listPurchaseOrders(),
     listPayslips(),
     getSettings(),
+    additionalReportData(),
   ]);
   return (
     <ReportsView
-      data={{ invoices, customers, vendors, purchaseOrders, payslips }}
+      data={{ invoices, customers, vendors, purchaseOrders, payslips, ...additional }}
       settings={{
         companyName: settings.companyName || "",
         companyNameArabic: settings.companyNameArabic || "",

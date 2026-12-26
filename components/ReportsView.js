@@ -1,10 +1,13 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import Link from "next/link";
 import DateField from "./DateField";
 import { useI18n } from "./I18nProvider";
 import { aed } from "../lib/money";
-import { buildReport, EMPTY_FILTERS, LATER_REPORTS, periodText, REPORT_GROUPS, REPORTS } from "../lib/reports";
+import { displayFromIso } from "../lib/dates";
+import { allExpenses, categoryName, L, ledgerAccounts, vehicleName } from "../lib/financial-reports";
+import { buildReport, EMPTY_FILTERS, periodText, REPORT_GROUPS, REPORTS } from "../lib/reports";
 
 const INVOICE_STATUSES = [
   ["", "allStatuses"],
@@ -37,6 +40,14 @@ export default function ReportsView({ data, settings }) {
     () => (meta ? buildReport(reportId, data, filters, t) : null),
     [meta, reportId, data, filters, t]
   );
+  const accounts = useMemo(() => (meta?.account ? ledgerAccounts(data, t) : []), [meta, data, t]);
+  const categories = useMemo(
+    () => (meta?.category ? [...new Set(allExpenses(data, t).map((row) => row.category))].sort() : []),
+    [meta, data, t]
+  );
+  const period = meta?.asOf
+    ? (filters.to ? `${L(t, "As of", "حتى تاريخ")}: ${displayFromIso(filters.to) || filters.to}` : t.allDates)
+    : periodText(filters, t);
 
   function setFilter(key, value) {
     setFilters((current) => ({ ...current, [key]: value }));
@@ -48,7 +59,7 @@ export default function ReportsView({ data, settings }) {
       id: reportId,
       title: t[meta.title],
       company: settings.companyName,
-      period: periodText(filters, t),
+      period,
       report,
     });
   }
@@ -60,7 +71,7 @@ export default function ReportsView({ data, settings }) {
       await downloadReportPdf({
         id: reportId,
         title: t[meta.title],
-        period: periodText(filters, t),
+        period,
         report,
         settings,
       });
@@ -77,13 +88,12 @@ export default function ReportsView({ data, settings }) {
       <div className="reports-screen">
         <h1>{t.reports}</h1>
         <p className="reports-sub">{t.reportsLead}</p>
-        <p className="reports-note">{t.reportsNote}</p>
         {REPORT_GROUPS.map((group) => (
           <section key={group.label}>
             <div className="reports-group">{t[group.label]}</div>
             <div className="reports-grid">
               {group.reports.map((id) => (
-                <button className="reports-card" type="button" key={id} onClick={() => { setReportId(id); setFilters((current) => ({ ...current, status: "" })); }}>
+                <button className="reports-card" type="button" key={id} onClick={() => { setReportId(id); setFilters((current) => ({ ...EMPTY_FILTERS, from: current.from, to: current.to })); }}>
                   <h3>{t[REPORTS[id].title]}</h3>
                   <p>{t[REPORTS[id].desc]}</p>
                 </button>
@@ -91,18 +101,6 @@ export default function ReportsView({ data, settings }) {
             </div>
           </section>
         ))}
-        <section>
-          <div className="reports-group">{t.laterGroup}</div>
-          <div className="reports-grid">
-            {LATER_REPORTS.map(([title, desc]) => (
-              <div className="reports-card later" key={title}>
-                <h3>{t[title]}</h3>
-                <p>{t[desc]}</p>
-                <div className="reports-later">{t.needsBooks}</div>
-              </div>
-            ))}
-          </div>
-        </section>
       </div>
     );
   }
@@ -116,7 +114,7 @@ export default function ReportsView({ data, settings }) {
       <h1>{t[meta.title]}</h1>
       <p className="reports-sub">{t[meta.sub]}</p>
       <div className="reports-filters">
-        <label>{t.fromDate}<DateField allowClear value={filters.from} onChange={(value) => setFilter("from", value)} /></label>
+        {!meta.asOf ? <label>{t.fromDate}<DateField allowClear value={filters.from} onChange={(value) => setFilter("from", value)} /></label> : null}
         <label>{t.toDate}<DateField allowClear value={filters.to} onChange={(value) => setFilter("to", value)} /></label>
         {meta.customer ? (
           <label>{t.customer}
@@ -131,6 +129,34 @@ export default function ReportsView({ data, settings }) {
             <select value={filters.vendorId} onChange={(event) => setFilter("vendorId", event.target.value)}>
               <option value="">{t.allVendors}</option>
               {data.vendors.map((row) => <option key={row.id} value={row.id}>{row.name}</option>)}
+            </select>
+          </label>
+        ) : null}
+        {meta.expense ? (
+          <label>{L(t, "General / vehicle", "عام / المركبة")}
+            <select value={filters.expenseSource || ""} onChange={(event) => setFilter("expenseSource", event.target.value)}>
+              <option value="">{L(t, "All", "الكل")}</option>
+              <option value="general">{L(t, "General expenses", "المصاريف العامة")}</option>
+              <option value="vehicles">{L(t, "All vehicles", "جميع المركبات")}</option>
+              {(data.vehicles || []).map((vehicle) => (
+                <option key={vehicle.id} value={`vehicle:${vehicle.id}`}>{vehicleName(vehicle, t)}</option>
+              ))}
+            </select>
+          </label>
+        ) : null}
+        {meta.category ? (
+          <label>{t.category}
+            <select value={filters.expenseCategory || ""} onChange={(event) => setFilter("expenseCategory", event.target.value)}>
+              <option value="">{L(t, "All categories", "جميع التصنيفات")}</option>
+              {categories.map((category) => <option key={category} value={category}>{categoryName(category, t)}</option>)}
+            </select>
+          </label>
+        ) : null}
+        {meta.account ? (
+          <label>{L(t, "Account", "الحساب")}
+            <select value={filters.account || ""} onChange={(event) => setFilter("account", event.target.value)}>
+              <option value="">{L(t, "All accounts", "جميع الحسابات")}</option>
+              {accounts.map((account) => <option key={account.key} value={account.key}>{account.name}</option>)}
             </select>
           </label>
         ) : null}
@@ -156,7 +182,17 @@ export default function ReportsView({ data, settings }) {
           </article>
         ))}
       </div>
-      {report.rows.length === 0 ? <div className="reports-empty">{t.noReportRows}</div> : (
+      {report.rows.length === 0 ? (
+        <div className="reports-empty">
+          <p>{t.noReportRows}</p>
+          {reportId === "payments-received" ? (
+            <p>
+              {L(t, "Payments appear here after you save a receipt or record a received amount on an invoice.", "تظهر الدفعات هنا بعد حفظ سند قبض أو تسجيل مبلغ محصّل على فاتورة.")}{" "}
+              <Link href="/receipts">{L(t, "Open receipts", "فتح سندات القبض")}</Link>
+            </p>
+          ) : null}
+        </div>
+      ) : (
         <div className="reports-table">
           <table>
             <thead>

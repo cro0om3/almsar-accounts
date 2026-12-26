@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { deleteStaff, saveStaff, assertPermission } from "../lib/access";
-import { deleteCompanyFile, deleteExpense, deleteInvoice, deleteMaster, deletePurchaseOrder, deleteQuote, deleteReceipt, getEmployee, getSettings, getVehicle, recordPayment, saveBrandingPaths, saveCompanyFile, saveCustomer, saveGeneralExpense, saveInvoice, saveMaster, savePayslip, savePurchaseOrder, saveQuote, saveReceipt, saveSettings, saveVehicleExpense, updateCompanyFile } from "../lib/accounts";
+import { deleteCompanyFile, deleteExpense, deleteInvoice, deleteMaster, deletePurchaseOrder, deleteQuote, deleteReceipt, expenseEditConflict, getEmployee, getSettings, getVehicle, moveExpense, recordPayment, saveBrandingPaths, saveCompanyFile, saveCustomer, saveGeneralExpense, saveInvoice, saveMaster, savePayslip, savePurchaseOrder, saveQuote, saveReceipt, saveSettings, saveVehicleExpense, updateCompanyFile } from "../lib/accounts";
 import { makeUploadSlot } from "../lib/file-bucket";
 import { deleteObject, putObject } from "../lib/object-store";
 
@@ -309,6 +309,7 @@ export async function saveExpenseAction(formData) {
   const amount = Number(formData.get("amount") || 0);
   if (!description || amount <= 0) return { error: "required" };
   const kind = String(formData.get("kind") || "vehicle");
+  if (await expenseEditConflict(kind, String(formData.get("id") || ""))) return { error: "moved" };
   let receiptPath = String(formData.get("receiptPath") || "");
   if (formData.get("clearReceipt") === "1") {
     await deleteObject("receipts", receiptPath);
@@ -338,6 +339,23 @@ export async function saveExpenseAction(formData) {
   revalidatePath("/vehicle-finances");
   revalidatePath("/");
   return { ok: true };
+}
+
+export async function moveExpenseAction(payload) {
+  await allow("expenses");
+  let result;
+  try {
+    result = await moveExpense(payload);
+  } catch (error) {
+    console.error("Could not move expense", error);
+    result = { error: "failed" };
+  }
+  revalidatePath("/expenses");
+  revalidatePath("/vehicle-finances");
+  revalidatePath("/vehicle-dashboard");
+  revalidatePath("/reports");
+  revalidatePath("/");
+  return result;
 }
 
 export async function deleteExpenseAction(kind, id) {
