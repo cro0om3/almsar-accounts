@@ -636,6 +636,8 @@ button.expense-shot { flex: none; display: block; line-height: 0; background: tr
 .expense-row b, .expense-row small { display: block; }
 .expense-row small { color: var(--muted); margin-top: 4px; }
 .expense-row .cancel { width: 36px; height: 36px; margin: 0; border-radius: 10px; }
+.expense-row small .tag { display: inline-block; margin-inline-end: 6px; color: var(--navy); background: #e8eef7; }
+.all-search { margin-top: 4px; }
 .expense-actions { display: flex; gap: 6px; flex: none; }
 .expense-actions button { width: 36px; height: 36px; border: 1px solid var(--line); border-radius: 10px; background: white; color: var(--ink); display: grid; place-items: center; padding: 0; }
 .expense-actions .danger { color: var(--red); }

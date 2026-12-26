@@ -36,8 +36,9 @@ function isPdf(file, path) {
 export default function ExpensesDesk({ vehicles, general }) {
   const { t } = useI18n();
   const router = useRouter();
-  const [mode, setMode] = useState("vehicle");
+  const [mode, setMode] = useState("all");
   const [query, setQuery] = useState("");
+  const [allQuery, setAllQuery] = useState("");
   const [vehicleId, setVehicleId] = useState(vehicles[0]?.id || "");
   const [generalId, setGeneralId] = useState("");
   const fileRef = useRef(null);
@@ -80,8 +81,30 @@ export default function ExpensesDesk({ vehicles, general }) {
 
   const currentVehicle = vehicles.find((vehicle) => vehicle.id === vehicleId) || null;
   const currentGeneral = general.find((row) => row.id === generalId) || null;
-  const history = mode === "vehicle" ? currentVehicle?.expenses || [] : general;
+  const vehicleLabel = (vehicle) => [vehicle?.vehicleType, vehicle?.vehicleNumber].filter(Boolean).join(" · ") || t.vehicle;
+  const allRows = useMemo(() => {
+    const labels = new Map(vehicles.map((vehicle) => [vehicle.id, vehicleLabel(vehicle)]));
+    return [
+      ...vehicles.flatMap((vehicle) => vehicle.expenses.map((row) => ({ ...row, kind: "vehicle", where: labels.get(vehicle.id) }))),
+      ...general.map((row) => ({ ...row, kind: "general", where: t.generalExpenses })),
+    ].sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")));
+  }, [vehicles, general, t.generalExpenses, t.vehicle]);
+  const allSpent = allRows.reduce((sum, row) => sum + row.amount, 0);
+  const allShown = useMemo(() => {
+    const text = allQuery.trim().toLowerCase();
+    if (!text) return allRows;
+    return allRows.filter((row) => `${row.description} ${row.notes} ${row.where} ${categoryLabel(row.category)}`.toLowerCase().includes(text));
+  }, [allRows, allQuery]);
+  const history = mode === "all" ? allShown : mode === "vehicle" ? currentVehicle?.expenses || [] : general;
   const spent = history.reduce((sum, row) => sum + (Number(row.amount) || 0), 0);
+
+  function openAll() {
+    setMode("all");
+    setError("");
+    requestAnimationFrame(() => {
+      document.getElementById("vehicle-card-all")?.scrollIntoView({ inline: "center", block: "nearest", behavior: "smooth" });
+    });
+  }
 
   function openGeneral() {
     setMode("general");
@@ -141,7 +164,12 @@ export default function ExpensesDesk({ vehicles, general }) {
   }
 
   function edit(row) {
-    const category = LEGACY[row.category] || row.category || (mode === "general" ? "rent" : "fuel");
+    const kind = row.kind || mode;
+    if (mode === "all") {
+      if (kind === "general") openGeneral();
+      else openVehicle(row.vehicleId);
+    }
+    const category = LEGACY[row.category] || row.category || (kind === "general" ? "rent" : "fuel");
     setForm({
       id: row.id,
       description: row.description || "",
@@ -155,8 +183,8 @@ export default function ExpensesDesk({ vehicles, general }) {
       clearReceipt: false,
     });
     if (fileRef.current) fileRef.current.value = "";
-    if (mode === "general") setGeneralId(row.id);
-    document.querySelector(".expense-form")?.scrollIntoView({ block: "start", behavior: "smooth" });
+    setGeneralId(kind === "general" ? row.id : "");
+    requestAnimationFrame(() => document.querySelector(".expense-form")?.scrollIntoView({ block: "start", behavior: "smooth" }));
   }
 
   async function remove(kind, id) {
@@ -174,7 +202,7 @@ export default function ExpensesDesk({ vehicles, general }) {
         <aside className="desk-list">
           <header className="finance-head">
             <h1>{t.expensesMenu}</h1>
-            <p>{t.vehicleExpenseLead}</p>
+            <p>{t.expenseLead}</p>
             <label className="search">
               <Search size={16} />
               <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder={t.searchVehicle} />
@@ -182,6 +210,11 @@ export default function ExpensesDesk({ vehicles, general }) {
           </header>
           <div className="desk-scroll">
             <div className="vehicle-swipe">
+              <button id="vehicle-card-all" type="button" className={mode === "all" ? "finance-card on" : "finance-card"} onClick={openAll}>
+                <b>{t.allExpenses}</b>
+                <span>{t.allLead}</span>
+                {allRows.length ? <strong>{aed(allSpent)}</strong> : <em>{t.noExpenses}</em>}
+              </button>
               <button id="vehicle-card-general" type="button" className={mode === "general" ? "finance-card on" : "finance-card"} onClick={openGeneral}>
                 <b>{t.generalExpenses}</b>
                 <span>{t.generalLead}</span>
@@ -212,11 +245,17 @@ export default function ExpensesDesk({ vehicles, general }) {
             <>
               <div className="detail-top">
                 <div>
-                  <h2>{mode === "vehicle" ? (currentVehicle.vehicleType || t.vehicle) : t.generalExpenses}</h2>
-                  <p>{mode === "vehicle" ? currentVehicle.vehicleNumber : t.generalLead}</p>
+                  <h2>{mode === "all" ? t.allExpenses : mode === "vehicle" ? (currentVehicle.vehicleType || t.vehicle) : t.generalExpenses}</h2>
+                  <p>{mode === "all" ? t.allLead : mode === "vehicle" ? currentVehicle.vehicleNumber : t.generalLead}</p>
                 </div>
                 <b className="money">{t.spent}: {aed(spent)}</b>
               </div>
+              {mode === "all" ? (
+                <label className="search all-search">
+                  <Search size={16} />
+                  <input value={allQuery} onChange={(event) => setAllQuery(event.target.value)} placeholder={t.searchExpenses} />
+                </label>
+              ) : (
               <form className="panel expense-form" onSubmit={onSubmit}>
                 <h3>{form.id ? t.edit : t.addExpense}</h3>
                 <div className="master-grid">
@@ -252,8 +291,9 @@ export default function ExpensesDesk({ vehicles, general }) {
                   <button className="btn" type="submit" disabled={saving}>{t.save}</button>
                 </div>
               </form>
+              )}
               <div className="expense-list">
-                {history.length === 0 ? <p className="desk-empty">{mode === "vehicle" ? t.noExpenses : t.noGeneral}</p> : history.map((row) => (
+                {history.length === 0 ? <p className="desk-empty">{mode === "all" ? (allRows.length ? t.noExpenseMatch : t.noExpenses) : mode === "vehicle" ? t.noExpenses : t.noGeneral}</p> : history.map((row) => (
                   <article className={`expense-row ${row.id === currentGeneral?.id ? "on" : ""}`} key={row.id}>
                     {row.receiptPath ? (
                       <button
@@ -267,12 +307,12 @@ export default function ExpensesDesk({ vehicles, general }) {
                     ) : <span className="receipt-empty"><ImagePlus size={16} /></span>}
                     <div>
                       <b>{row.description}</b>
-                      <small>{row.date} · {categoryLabel(row.category)}{row.notes ? ` · ${row.notes}` : ""}</small>
+                      <small>{mode === "all" ? <span className="tag">{row.where}</span> : null}{row.date} · {categoryLabel(row.category)}{row.notes ? ` · ${row.notes}` : ""}</small>
                     </div>
                     <strong className="money">{aed(row.amount)}</strong>
                     <div className="expense-actions">
                       <button type="button" aria-label={t.edit} title={t.edit} onClick={() => edit(row)}><Pencil size={16} /></button>
-                      <button className="danger" type="button" aria-label={t.delete} title={t.delete} onClick={() => remove(mode === "general" ? "general" : "vehicle", row.id)}><Trash2 size={16} /></button>
+                      <button className="danger" type="button" aria-label={t.delete} title={t.delete} onClick={() => remove(row.kind || (mode === "general" ? "general" : "vehicle"), row.id)}><Trash2 size={16} /></button>
                     </div>
                   </article>
                 ))}
