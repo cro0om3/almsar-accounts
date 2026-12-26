@@ -1,7 +1,8 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import DateField from "./DateField";
 import { useI18n } from "./I18nProvider";
 import { aed } from "../lib/money";
@@ -32,6 +33,7 @@ function show(column, value) {
 
 export default function ReportsView({ data, settings }) {
   const { t } = useI18n();
+  const router = useRouter();
   const [reportId, setReportId] = useState("");
   const [filters, setFilters] = useState(EMPTY_FILTERS);
   const [busy, setBusy] = useState(false);
@@ -48,6 +50,21 @@ export default function ReportsView({ data, settings }) {
   const period = meta?.asOf
     ? (filters.to ? `${L(t, "As of", "حتى تاريخ")}: ${displayFromIso(filters.to) || filters.to}` : t.allDates)
     : periodText(filters, t);
+
+  useEffect(() => {
+    let last = Date.now();
+    function refresh() {
+      if (document.visibilityState !== "visible" || Date.now() - last < 1000) return;
+      last = Date.now();
+      router.refresh();
+    }
+    window.addEventListener("focus", refresh);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      window.removeEventListener("focus", refresh);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, [router]);
 
   function setFilter(key, value) {
     setFilters((current) => ({ ...current, [key]: value }));
@@ -93,7 +110,7 @@ export default function ReportsView({ data, settings }) {
             <div className="reports-group">{t[group.label]}</div>
             <div className="reports-grid">
               {group.reports.map((id) => (
-                <button className="reports-card" type="button" key={id} onClick={() => { setReportId(id); setFilters((current) => ({ ...EMPTY_FILTERS, from: current.from, to: current.to })); }}>
+                <button className="reports-card" type="button" key={id} onClick={() => { setReportId(id); router.refresh(); setFilters((current) => ({ ...EMPTY_FILTERS, from: current.from, to: current.to })); }}>
                   <h3>{t[REPORTS[id].title]}</h3>
                   <p>{t[REPORTS[id].desc]}</p>
                 </button>

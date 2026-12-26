@@ -1074,7 +1074,7 @@ button.reports-card:hover { border-color: var(--navy); }
 .reports-later { margin-top: 10px; font-size: 11px; color: #94a3b8; }
 .reports-back { border: 0; background: transparent; color: #1d4ed8; padding: 0; margin-bottom: 10px; font-weight: 650; }
 .reports-filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
-.reports-filters select, .reports-filters .date-field input { width: 100%; background: white; }
+.reports-filters select, .reports-filters .date-field input[type="text"] { width: 100%; background: white; }
 .reports-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0; }
 .reports-pdf { background: #dc2626; }
 .reports-excel { background: #16a34a; }

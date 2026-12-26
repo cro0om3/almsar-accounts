@@ -5,11 +5,11 @@ export const dynamic = "force-dynamic";
 
 export default async function ReportsPage() {
   const [invoices, customers, vendors, purchaseOrders, payslips, settings, additional] = await Promise.all([
-    listInvoices(),
-    listCustomers(),
-    listVendors(),
-    listPurchaseOrders(),
-    listPayslips(),
+    listInvoices(true),
+    listCustomers(true),
+    listVendors(true),
+    listPurchaseOrders(true),
+    listPayslips(true),
     getSettings(),
     additionalReportData(),
   ]);

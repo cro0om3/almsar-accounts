@@ -39,7 +39,8 @@ export default function DateField({ value, onChange, disabled = false, allowClea
           const raw = event.target.value;
           setText(raw);
           const next = isoFromDisplay(raw);
-          if (next) onChange?.(next);
+          const complete = /^(?:\d{4}-\d{2}-\d{2}|\d{1,2}[/.-]\d{1,2}[/.-]\d{4})$/.test(raw.trim());
+          if (next && complete) onChange?.(next);
           else if (allowClear && !raw.trim()) onChange?.("");
         }}
         onBlur={() => { if (!disabled) commit(text); }}

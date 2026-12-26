@@ -270,6 +270,7 @@ export async function savePayslipAction(payload) {
   await allow("payslips");
   const id = await savePayslip(payload);
   revalidatePath("/payslips");
+  revalidatePath("/reports");
   revalidatePath("/");
   return id;
 }
